@@ -79,14 +79,14 @@ def show_gradient(pairs, mapping):
 
 def train_model(text, mapping):
     V = len(mapping)
-    model = torch.rand((V, V), requires_grad=True)
-    #model = torch.add(torch.ones((V,V), requires_grad=True), torch.rand((V, V)))
-    #model.retain_grad()
+    model = torch.zeros((V, V), requires_grad=True)
     pairs = training_pairs(text, mapping)
-    print(pairs)
+    from collections import Counter
+    counts = Counter(pairs)
+    print(counts)
 
     last_loss = None
-    learning_rate = 0.9
+    learning_rate = 0.5 
     eps = 1e-13
     for i in range(500):
         loss = compute_loss(model, pairs, V)
@@ -96,7 +96,7 @@ def train_model(text, mapping):
         if change < eps:
             break
         loss.backward(retain_graph=True)
-        model = torch.addcmul(model, torch.eye(V,V), model.grad, value=-learning_rate)
+        model = torch.add(model, model.grad, alpha=-learning_rate)
         model.retain_grad()
 
     return model
