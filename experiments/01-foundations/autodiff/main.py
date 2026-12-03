@@ -21,21 +21,33 @@ def full_alphabet():
     print(out)
 
 def small_alphabet():
-    corpus = "abc aca ababb"
+    corpus = "ab ba aaa bb ab ac ab"
     vocabulary = (chr(i) for i in range(ord('a'), ord('c')+1))
     char_to_id = {}
     id_to_char = {}
     for i,c in enumerate(vocabulary):
         char_to_id[c] = i
         id_to_char[i] = c
-
-    g = show_gradient(corpus, char_to_id)
-    print(g)
-    return
-
+    #pairs = training_pairs(corpus, char_to_id)
+    #g = show_gradient(pairs, char_to_id)
+    #print(g)
     model = train_model(corpus, char_to_id)
     out = generate(model, id_to_char, char_to_id, start='a')
     print(out)
+
+def tiny_alphabet():
+    vocabulary = (chr(i) for i in range(ord('a'), ord('c')+1))
+    char_to_id = {}
+    id_to_char = {}
+    for i,c in enumerate(vocabulary):
+        char_to_id[c] = i
+        id_to_char[i] = c
+    pairs = [(0,1), (0,2)]
+    g = show_gradient(pairs, char_to_id)
+    print(g)
+    #model = train_model(corpus, char_to_id)
+    #out = generate(model, id_to_char, char_to_id, start='a')
+    #print(out)
 
 def training_pairs(text, mapping):
     last = None
@@ -57,12 +69,12 @@ def compute_change(loss, last_loss):
         return loss
     return last_loss - loss
 
-def show_gradient(text, mapping):
+def show_gradient(pairs, mapping):
     V = len(mapping)
-    model = torch.rand((V, V), requires_grad=True)
-    pairs = training_pairs(text, mapping)
+    model = torch.zeros((V, V), requires_grad=True)
     loss = compute_loss(model, pairs, V)
     loss.backward(retain_graph=True)
+    model.retain_grad()
     return model.grad
 
 def train_model(text, mapping):
@@ -74,9 +86,9 @@ def train_model(text, mapping):
     print(pairs)
 
     last_loss = None
-    learning_rate = 0.1
-    eps = 1e-7
-    for i in range(100):
+    learning_rate = 0.9
+    eps = 1e-13
+    for i in range(500):
         loss = compute_loss(model, pairs, V)
         change = compute_change(loss, last_loss)
         last_loss = loss
@@ -92,10 +104,8 @@ def train_model(text, mapping):
 def compute_loss(model, pairs, V):
     row_indicies = torch.tensor([r for (r,c) in pairs])
     col_indicies = torch.tensor([c for (r,c) in pairs])
-    row_hot = F.one_hot(row_indicies, num_classes=V).float()
-    col_hot = F.one_hot(col_indicies, num_classes=V).float().transpose(0,1)
-    probs = torch.matmul(torch.matmul(row_hot, model), col_hot)
-    loss = torch.div(F.log_softmax(probs, 0).sum(), -len(pairs))
+    probs = F.log_softmax(model, 1)
+    loss = -probs[row_indicies, col_indicies].mean()
     return loss
 
 def draw_one(probs, id_to_char, char_to_id, V, char):
