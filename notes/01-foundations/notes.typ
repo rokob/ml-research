@@ -32,13 +32,13 @@ Let $W in bb(R)^(V times V)$ and for a previous token $i$, we define
 
 $ p_theta (x_t=j | x_(t-1) =i) = frac(exp(W_(i j)),sum_(k=1)^(V)exp(W_(i k))). $
 
-The rows of $W$ are called log probabilities or logits. This function we are applying to $W$ is
+The rows of $W$ are called logits. This function we are applying to $W$ is
 called the softmax:
 
 $ "softmax"(z_i) = frac(exp(z_i),sum_(k=1)^(V)exp(z_k)). $
 
 If you take a transition probability matrix $P$ and define $W_(i j) = log(P_(i j))$ then $P =
-"softmax"(W)$.
+"softmax"(W)$. The $log("softmax"(W))$ values are called log probabilities.
 
 #exercise[
 Consider a single training observation consisting of a previous token $i$ and a target token $j$.
@@ -167,9 +167,6 @@ We can then get a gradient:
 $ (partial cal(L)) / (partial W_(0 1)) = p_W (1 | 0) - 1 / 2 $
 
 If we initialize $W$ to all zeros, then the probabilities will be uniform $1/3$ for each transition.
-So if the code is correct we would expect $1/3-1/2=-1/6$ to be in the $(0,1)$ entry in the gradient
-matrix. You can work out the other entries for the first row and note that because no data points
-start from $1$ or $2$, the second and third rows of the gradient will be zero. In other words:
 
 So if the code is correct we would expect $1/3-1/2=-1/6$ to be in the $(0,1)$ entry in the
 gradient matrix. You can work out the other entries for the first row and note that because no data
