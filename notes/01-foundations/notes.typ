@@ -65,7 +65,7 @@ for arbitrary $(a,b)$.
 
   $ frac(partial ell, partial W_(a b)) = bb(1)\[i=a\](p_theta (b|a) - bb(1)\[j=b\]) $
 
-] 
+]
 
 One interesting observation about softmax is that $W$ is not identifiable, meaning there are
 multiple different $W$ that give the same distribution because you can add a constant to all the
@@ -145,3 +145,53 @@ Build a model that learns character-to-character transition probabilities from a
 Compare maximum-likelihood training with a Dirichlet prior on each row of the transition matrix. Explain how the prior relates to regularization and why not every prior maps to ordinary L2 weight decay on logits.
 
 ] <char-bigram-lang-model>
+
+#solution([of @char-bigram-lang-model])[
+  I started this by trying to do everything all at once and ended up with some weird gradients and
+  learned models. So I took a step back to derive some things and use a smaller vocabulary to test
+  out my code. First, let's look at the negative log-likelihood we are going to optimize
+
+$ cal(L) (W; D) = 1/N sum_(n=1)^N ell(W; i_n, j_n) $
+
+We found $ell(w; i_n, j_n)$ in @single-obs-gradient and using linearity of the derivative operator:
+
+$ (partial cal(L)) / (partial W_(a b)) = 1/N sum_(n=1)^N bb(1)\[i_n=a\](p_W (b|a) - bb(1)\[j_n=b\]) $
+
+So we start with a dataset with two pairs $(0,1)$ and $(0,2)$ where $V=3$, this gives the negative
+log-likelihood:
+
+$ cal(L) (W; D) = - (W_(0 1) + W_(0 2)) / 2 + log(e^(W_(0 0)) + e^(W_(0 1)) + e^(W_(0 2))) $
+
+We can then get a gradient:
+
+$ (partial cal(L)) / (partial W_(0 1)) = p_W (1 | 0) - 1 / 2 $
+
+If we initialize $W$ to all zeros, then the probabilities will be uniform $1/3$ for each transition.
+So if the code is correct we would expect $1/3-1/2=-1/6$ to be in the $(0,1)$ entry in the gradient
+matrix. You can work out the other entries for the first row and note that because no data points
+start from $1$ or $2$, the second and third rows of the gradient will be zero. In other words:
+
+So if the code is correct we would expect $1/3-1/2=-1/6$ to be in the $(0,1)$ entry in the
+gradient matrix. You can work out the other entries for the first row and note that because no data
+points start from $1$ or $2$, the second and third rows of the gradient will be zero. In other
+words:
+
+$ gradient_W cal(L) = mat(1/3, -1/6, -1/6; 0, 0, 0; 0, 0, 0) $
+
+I had defined my loss function a little funky but I got it sorted out and I got this exact matrix
+out using autodiff!
+
+From there it was just getting a loop setup to do gradient descent. Training definitely reduces the
+negative log-likelihood. The learned probabilities approach the empirical probabilities. This is
+easy to see with a smaller alphabet because getting enough data is easy. For a larger alphabet it
+still does but it is harder to see.
+
+Generating text is just sampling using the learned probabilities. This makes something that looks
+kinda like the input corpus, again easier to see on a small vocabulary. Then you can compute the
+transition frequencies from this generated text and you can see it is close to the original
+empirical and learned probabilities. That is more of a sanity check that the sampling is implemented
+correctly.
+
+I also implemented the Dirichlet prior. 
+
+]
