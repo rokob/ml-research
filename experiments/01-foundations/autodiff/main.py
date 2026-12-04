@@ -130,7 +130,9 @@ def train_model(pairs, mapping, fixed=True, dirichlet=False):
         loss.backward(retain_graph=True)
 
         if fixed:
-            model = torch.add(model, model.grad, alpha=-learning_rate)
+            with torch.no_grad():
+                model.add_(model.grad, alpha=-learning_rate)
+                model.grad.zero_()
         else:
             rate = learning_rate
             last_temp, last_change = None, None
