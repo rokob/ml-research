@@ -5,8 +5,13 @@ import random
 import math
 
 def full_alphabet():
-    corpus = "this is a sentence using only lowercase letters and there are no foxes and zebras involved"
-    simple_corpus = "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+    corpus = """this is a sentence using only lowercase letters and there are no foxes and zebras involved
+    i dont know if we will have enough data here to really learn the distribution because with
+    twenty six characters in our alphabet it is hard to get enough transitions to learn something
+    useful but maybe if i keep typing we will find something useful but definitely not enough words
+    that have all the letters like zoo and zap or fuzzy it was hard to find just the letters that
+    were missing i was jumping quickly to acquire janky new words
+    """
 
     vocabulary = (chr(i) for i in range(ord('a'), ord('z')+1))
 
@@ -16,8 +21,14 @@ def full_alphabet():
         char_to_id[c] = i
         id_to_char[i] = c
 
-    model = train_model(corpus, char_to_id)
+    V = len(char_to_id)
+    pairs = training_pairs(corpus, char_to_id)
+    probs = compute_empirical_frequencies(pairs, V)
+    print("Empirical probabilities:")
+    print(probs)
+    model = train_model(pairs, char_to_id)
     out = generate(model, id_to_char, char_to_id, start='t')
+    print("Generated text:")
     print(out)
 
 def small_alphabet():
@@ -28,12 +39,20 @@ def small_alphabet():
     for i,c in enumerate(vocabulary):
         char_to_id[c] = i
         id_to_char[i] = c
-    #pairs = training_pairs(corpus, char_to_id)
-    #g = show_gradient(pairs, char_to_id)
-    #print(g)
-    model = train_model(corpus, char_to_id)
+    V = len(char_to_id)
+    pairs = training_pairs(corpus, char_to_id)
+    probs = compute_empirical_frequencies(pairs, V)
+    print("Empirical probabilities:")
+    print(probs)
+    model = train_model(pairs, char_to_id, fixed=True, dirichlet=True)
     out = generate(model, id_to_char, char_to_id, start='a')
+    print("Generated text:")
     print(out)
+
+    generated_pairs = training_pairs(out, char_to_id)
+    generated_probs = compute_empirical_frequencies(generated_pairs, V)
+    print("Empirical probs from generated text:")
+    print(generated_probs)
 
 def tiny_alphabet():
     vocabulary = (chr(i) for i in range(ord('a'), ord('c')+1))
@@ -45,9 +64,6 @@ def tiny_alphabet():
     pairs = [(0,1), (0,2)]
     g = show_gradient(pairs, char_to_id)
     print(g)
-    #model = train_model(corpus, char_to_id)
-    #out = generate(model, id_to_char, char_to_id, start='a')
-    #print(out)
 
 def training_pairs(text, mapping):
     last = None
@@ -69,6 +85,21 @@ def compute_change(loss, last_loss):
         return loss
     return last_loss - loss
 
+def compute_empirical_frequencies(pairs, V):
+    from collections import Counter
+    counts = Counter(pairs)
+    freqs = torch.zeros((V, V))
+    for (r,c), count in counts.items():
+        freqs[r, c] = count
+    # this gets a vector of the total observations starting at that row
+    sums = freqs.sum(1)
+    # torch.div divides everything in a row element by element with the divisor, but we don't want
+    # that here because sums is the sum per row. So if we transpose the frequencies then the sums
+    # will match up element-by-element when we do the divide. Then we transpose back to get it
+    # in the right shape to return.
+    probs = torch.div(freqs.transpose(0,1),sums).transpose(0,1)
+    return probs
+
 def show_gradient(pairs, mapping):
     V = len(mapping)
     model = torch.zeros((V, V), requires_grad=True)
@@ -77,13 +108,14 @@ def show_gradient(pairs, mapping):
     model.retain_grad()
     return model.grad
 
-def train_model(text, mapping):
+def train_model(pairs, mapping, fixed=True, dirichlet=False):
     V = len(mapping)
-    model = torch.zeros((V, V), requires_grad=True)
-    pairs = training_pairs(text, mapping)
-    from collections import Counter
-    counts = Counter(pairs)
-    print(counts)
+    if dirichlet:
+        d = torch.distributions.dirichlet.Dirichlet(torch.full((V,V), 0.5), V)
+        model = d.sample()
+        model.requires_grad_(True)
+    else:
+        model = torch.zeros((V, V), requires_grad=True)
 
     last_loss = None
     learning_rate = 0.5 
@@ -96,7 +128,29 @@ def train_model(text, mapping):
         if change < eps:
             break
         loss.backward(retain_graph=True)
-        model = torch.add(model, model.grad, alpha=-learning_rate)
+
+        if fixed:
+            model = torch.add(model, model.grad, alpha=-learning_rate)
+        else:
+            rate = learning_rate
+            last_temp, last_change = None, None
+            while True:
+                temp = torch.add(model, model.grad, alpha=-rate)
+                curr_loss = compute_loss(temp, pairs, V)
+                curr_change = compute_change(curr_loss, last_loss)
+                if last_change is None:
+                    last_temp, last_change = temp, curr_change
+                    continue
+                elif abs(last_change) > abs(curr_change):
+                    model = last_temp
+                    break
+                elif curr_change > 0:
+                    rate *= 2
+                    last_temp, last_change = temp, curr_change
+                else:
+                    model = last_temp
+                    break
+
         model.retain_grad()
 
     return model
@@ -122,6 +176,7 @@ def draw_one(probs, id_to_char, char_to_id, V, char):
 def generate(model, id_to_char, char_to_id, start=None, length=50):
     V = len(id_to_char)
     probs = torch.softmax(model, 1)
+    print("Learned probability matrix:")
     print(probs)
     output = []
     if start:
