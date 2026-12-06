@@ -31,7 +31,7 @@ def full_alphabet():
     print("Generated text:")
     print(out)
 
-def small_alphabet():
+def small_alphabet(dirichlet=False, alpha=2, verbose=False):
     corpus = "ab ba aaa bb ab ac ab"
     vocabulary = (chr(i) for i in range(ord('a'), ord('c')+1))
     char_to_id = {}
@@ -44,7 +44,11 @@ def small_alphabet():
     probs = compute_empirical_frequencies(pairs, V)
     print("Empirical probabilities:")
     print(probs)
-    model = train_model(pairs, char_to_id, fixed=True, dirichlet=True)
+    if dirichlet:
+        map_estimate = compute_analytic_map_estimate(pairs, V, alpha)
+        print("Analytic MAP estimate:")
+        print(map_estimate)
+    model = train_model(pairs, char_to_id, dirichlet=dirichlet, alpha=alpha, verbose=verbose)
     out = generate(model, id_to_char, char_to_id, start='a')
     print("Generated text:")
     print(out)
@@ -54,16 +58,33 @@ def small_alphabet():
     print("Empirical probs from generated text:")
     print(generated_probs)
 
-def tiny_alphabet():
+def tiny_alphabet(dirichlet=False, alpha=2, verbose=False):
     vocabulary = (chr(i) for i in range(ord('a'), ord('c')+1))
     char_to_id = {}
     id_to_char = {}
     for i,c in enumerate(vocabulary):
         char_to_id[c] = i
         id_to_char[i] = c
+    V = len(char_to_id)
     pairs = [(0,1), (0,2)]
     g = show_gradient(pairs, char_to_id)
     print(g)
+    probs = compute_empirical_frequencies(pairs, V)
+    print("Empirical probabilities:")
+    print(probs)
+    if dirichlet:
+        map_estimate = compute_analytic_map_estimate(pairs, V, alpha)
+        print("Analytic MAP estimate:")
+        print(map_estimate)
+    model = train_model(pairs, char_to_id, dirichlet=dirichlet, alpha=alpha, verbose=verbose)
+    out = generate(model, id_to_char, char_to_id, start='a')
+    print("Generated text:")
+    print(out)
+
+    generated_pairs = training_pairs(out, char_to_id)
+    generated_probs = compute_empirical_frequencies(generated_pairs, V)
+    print("Empirical probs from generated text:")
+    print(generated_probs)
 
 def training_pairs(text, mapping):
     last = None
@@ -100,68 +121,61 @@ def compute_empirical_frequencies(pairs, V):
     probs = torch.div(freqs.transpose(0,1),sums).transpose(0,1)
     return probs
 
+def compute_analytic_map_estimate(pairs, V, alpha):
+    from collections import Counter
+    counts = Counter(pairs)
+    freqs = torch.zeros((V, V))
+    for (r,c), count in counts.items():
+        freqs[r, c] = count
+    sums = freqs.sum(1)
+
+    # we shift the denominator of each row by V*(alpha - 1)
+    sums += V*(alpha - 1)
+    # we shift each count by alpha - 1
+    freqs += alpha - 1
+
+    probs = torch.div(freqs.transpose(0,1),sums).transpose(0,1)
+    return probs
+
 def show_gradient(pairs, mapping):
     V = len(mapping)
     model = torch.zeros((V, V), requires_grad=True)
     loss = compute_loss(model, pairs, V)
     loss.backward(retain_graph=True)
-    model.retain_grad()
     return model.grad
 
-def train_model(pairs, mapping, fixed=True, dirichlet=False):
+def train_model(pairs, mapping, dirichlet=False, alpha=2, verbose=False):
     V = len(mapping)
-    if dirichlet:
-        d = torch.distributions.dirichlet.Dirichlet(torch.full((V,V), 0.5), V)
-        model = d.sample()
-        model.requires_grad_(True)
-    else:
-        model = torch.zeros((V, V), requires_grad=True)
+    model = torch.zeros((V, V), requires_grad=True)
 
     last_loss = None
-    learning_rate = 0.5 
+    learning_rate = 0.5
     eps = 1e-13
     for i in range(500):
-        loss = compute_loss(model, pairs, V)
+        loss = compute_loss(model, pairs, V, dirichlet=dirichlet, alpha=alpha)
         change = compute_change(loss, last_loss)
         last_loss = loss
-        print(f"i={i}, loss={loss}, change={change}")
+        if verbose:
+            print(f"i={i}, loss={loss}, change={change}")
         if change < eps:
             break
         loss.backward(retain_graph=True)
 
-        if fixed:
-            with torch.no_grad():
-                model.add_(model.grad, alpha=-learning_rate)
-                model.grad.zero_()
-        else:
-            rate = learning_rate
-            last_temp, last_change = None, None
-            while True:
-                temp = torch.add(model, model.grad, alpha=-rate)
-                curr_loss = compute_loss(temp, pairs, V)
-                curr_change = compute_change(curr_loss, last_loss)
-                if last_change is None:
-                    last_temp, last_change = temp, curr_change
-                    continue
-                elif abs(last_change) > abs(curr_change):
-                    model = last_temp
-                    break
-                elif curr_change > 0:
-                    rate *= 2
-                    last_temp, last_change = temp, curr_change
-                else:
-                    model = last_temp
-                    break
-
-        model.retain_grad()
+        with torch.no_grad():
+            model.add_(model.grad, alpha=-learning_rate)
+            model.grad.zero_()
 
     return model
 
-def compute_loss(model, pairs, V):
+def compute_loss(model, pairs, V, dirichlet=False, alpha=2):
     row_indicies = torch.tensor([r for (r,c) in pairs])
     col_indicies = torch.tensor([c for (r,c) in pairs])
     probs = F.log_softmax(model, 1)
-    loss = -probs[row_indicies, col_indicies].mean()
+    likelihood_loss = -probs[row_indicies, col_indicies].mean()
+    prior_loss = 0
+    if dirichlet:
+        prior_loss = torch.sum(F.log_softmax(model, 1)) * (1-alpha) / (len(pairs)*1.0)
+    loss = likelihood_loss + prior_loss
     return loss
 
 def draw_one(probs, id_to_char, char_to_id, V, char):
@@ -195,4 +209,4 @@ def generate(model, id_to_char, char_to_id, start=None, length=50):
     return ''.join(output)
 
 
-small_alphabet()
+small_alphabet(dirichlet=True, verbose=False)
