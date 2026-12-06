@@ -189,6 +189,143 @@ transition frequencies from this generated text and you can see it is close to t
 empirical and learned probabilities. That is more of a sanity check that the sampling is implemented
 correctly.
 
-I also implemented the Dirichlet prior. 
+For the Dirichlet prior there was a bit of work to do. First, we define maximum a posteriori
+estimation (MAP) using Bayes' Theorem:
+
+$ p(theta| D) = (p(D|theta) p(theta)) / p(D) $
+
+where $p(theta|D)$ is the posterior distribution given some observed data $D$, $p(D|theta)$ is
+the likelihood and $p(theta)$ is the prior distribution. We can ignore $p(D)$ for
+optimization because it is independent of $theta$ and is just an integral over the space of
+disttributions. So we are left with
+
+$ hat(theta)_("MAP") = arg max_(theta) p(D|theta) p(theta). $
+
+We can convert this into a minimization problem analogous to our negative log likelihood
+expression used for MLE to give:
+
+$ cal(L)_("MAP")(theta) &= -log p(D|theta) - log p(theta)\
+&= cal(L)_("MLE")(W) - 1/N log(p(W)) $
+
+where
+
+$ cal(L)_("MLE")(W) = -1/N log p(D|W) $
+
+is the loss function for MLE which is the mean negative log likelihood function. So doing MAP
+instead of MLE means adjusting your loss by adding the mean negative log prior. This is a form
+of regularization, the type of which depends on the prior distribution.
+
+The Dirichlet density for a vector of probabilities $p = (p_1,...p_V)$ with parameters $alpha =
+(alpha_1, ..., alpha_V)$ is:
+
+$ p(p|alpha_1,...,alpha_V) = 1/(B(alpha)) product_(j=1)^V p_j^(alpha_j-1), $
+
+where $B(alpha)$ is a normalization constant. We assume a symmetric distribution with a fixed
+$alpha$ for all dimensions $alpha=alpha_1=dots.h.c=alpha_V$ and then compute the negative log of
+the distribution:
+
+$ -log(p|alpha) = (1-alpha) sum_(j=1)^V log(p_j) $
+
+where we drop a constant term that we can ignore for the optimization.
+
+For each row $i$ we assume
+
+$ P_(i,:) = "softmax"(W_(i,:)), $
+
+and also
+
+$ P_(i,:) tilde.op "Dirichlet"(alpha,...,alpha). $
+
+Moreover we are assuming through the symmetric Dirichlet assumption that each row is independent of
+the others and thus
+
+$ p(P|alpha) = product_(j=1)^V p(P_(i,:)|alpha). $
+
+Therefore we have two products, one which is the product over rows and the other which is a product over
+columns. The negative log prior of a single row we know from the negative log prior  of a vector of
+probabilities that we did above.
+To get the total negative log prior we note that taking the log will turn the outer product over
+rows into a sum so we get
+
+$ -log(p(P|alpha)) = (1-alpha)sum_(i=1)^V sum_(j=1)^V log("softmax"(W)_(i,j)). $
+
+This gives us the negative log prior in terms of $alpha$ and our trainable logits.
+
+We can derive the likelihood from the Markov assumption we are working under in the bigram model to
+get:
+
+$ p(D|P) = product_(i=1)^V product_(j=1)^V P_(i j)^(C_(i j)), $
+
+where $C_(i j)$ is the number of $i arrow j$ transitions. This comes from rearranging the
+products of $P_(x_(t-1),x_t)$ over the entire observed sequence. When we mutliply this by the
+prior and look at a single row, we see that
+
+$ p(P_(i,:)|D) prop product_j P_(i j)^(C_(i j)) product_j P_(i j)^(alpha - 1), $
+
+which is a Dirichlet distribution with parameter $C_(i j) + alpha$. We can find the $P_(i j)$ which
+maximizes this MAP estimate by maximizing
+
+$ sum_(j=1)^V (C_(i j)+alpha-1) log P_(i j) $
+
+subject to $sum_(j=1)^V P_(i j) = 1$. We introduce a Lagrange multiplier for that constraint,
+differentiate and we find
+
+$ lambda P_(i j) = C_(i j)+alpha-1 $
+
+and by summing over $j$ and using the simplex constraint we get
+
+$ P_(i j)^("MAP") = (C_(i j) + alpha - 1) / (sum_(k=1)^V (C_(i k) + alpha - 1)). $
+
+We define $N_i = sum_k C_(i k)$ as the total number of observations starting with token $i$, this
+simplifies to
+
+$ P_(i j)^("MAP") = (C_(i j) + alpha - 1) / (N_i + V(alpha - 1)). $
+
+We can compare this with the MLE estimate:
+
+$ P_(i j)^("MLE") = (C_(i j)) / (N_i). $
+
+So the difference between MAP and MLE in this case is to add $alpha-1$ to every transition
+count. We can see that this "pulls" the probabilities towards being more uniform, in particular when
+$alpha arrow infinity$
+
+$ P_(i j)^("MAP") = (C_(i j) + alpha - 1) / (N_i + V(alpha - 1)) arrow 1 / V. $
+
+When $alpha=1$ the adjustment goes away so MAP is equivalent to MLE. Separately you can work out
+that for $0 < alpha < 1$ the prior favors distributions near the boundary where some probabilities
+approach zero as this pushes the negative log prior towards $-infinity$ which is preferred as
+you are minimizing.
+
+
+So all this to say, without a prior we minimize the loss:
+
+$
+cal(L)_("MLE")(W)
+=
+-frac(1,N)sum_(n=1)^(N)log P_(r_n,c_n)
+$
+
+and with a symmetric Dirichlet prior we instead minimize the loss:
+
+$
+cal(L)_("MAP")(W)
+=
+-frac(1,N)sum_(n=1)^(N)log P_(r_n,c_n)
++frac(1-alpha,N)sum_(i,j)log P_(i j)
+$
+
+where $P="softmax"(W)$, and $(r_n,c_n)$ are the row, column pairs of our observed data.
+
+Going back to our example with two data points $(0,1)$ and $(0,2)$ with $V=3$, we find that
+
+
+$ P^("MLE") = mat(0,1/2,1/2;0,0,0;0,0,0), $
+
+and
+
+$ P^("MAP") = mat(1/5,2/5,2/5;1/3,1/3,1/3;1/3,1/3,1/3). $
+
+We compare our learned probability matrix to these analytic values to see if our optimization
+loop is correct.
 
 ]
