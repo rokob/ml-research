@@ -1,6 +1,8 @@
 #import "@preview/ctheorems:1.1.3": *
 #show: thmrules
 
+#set page(numbering: "1")
+
 #set heading(numbering: "1.1.a")
 
 #let exercise = thmbox("exercise", "Exercise", inset: 0em)

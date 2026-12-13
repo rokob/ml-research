@@ -287,6 +287,8 @@ With $V=3$ and $d=2$, we set
 $ A = mat(0.1, 0.2;  0.3, 0.25; 0.15, 0.05), quad "and" quad
 B = mat(0.05, 0.3;  0.15, 0.2; 0.1, 0.15 ). $
 
+We assume the training data consists of two pairs, $(0,1)$ and $(0,2)$.
+
 Defining the matrix $C$ such that $C_(i j)$ is the count of $i arrow j$ transitions, we can find
 the analytic gradient, $G$:
 
@@ -305,3 +307,233 @@ and the loss. Then we can compute $G$ using the above and then use our identitie
 gradients. We then update
 
 $ A arrow.l A - eta gradient_A cal(L), quad quad B arrow.l B - eta gradient_B cal(L). $
+
+After doing this training with $eta = 0.5$ and a stopping condition for the loss to change by
+less than $1e-6$ I get
+
+$ hat(A) = mat(2.08479, 1.26729;
+        0.30000, 0.25000;
+        0.15000, 0.05000), $
+$ hat(B) =
+mat(-1.60174, -0.81260;
+        0.94703,  0.73762;
+        0.95471,  0.72498), $
+
+$ hat(P) = hat(A) hat(B)^T = mat(0.00035, 0.49983, 0.49983;
+        0.13647, 0.43195, 0.43158;
+        0.23990, 0.37995, 0.38015). $
+
+As all of the training data has token 0 as the starting token, we expect the current token
+embedding, $A$, to only change for row 0 as the other rows of the gradient with respect to $A$
+are zero. On the other hand, all rows of the gradient with respect to $B$ can be (and are)
+non-zero.
+
+One interesting observation is that rows 1 and 2 of the gradient with respect to $A$ stay constant
+at zero even though it equals $G B$ and $B$ is changing. This is because those rows of $G$ are
+zero so it doesn't matter what happens to $B$ there.
+
+Moreover, we notice that the final learned $P$ is changing for all rows even though we only have
+a row 0 observation. This is because $B$ is causing a transfer of updates as a shared next token
+embedding so we observe the rows are no longer independent like in the unrestricted model.
+
+Now for a larger model, assume we have these observation counts:
+
+$ C=
+mat(
+1,4,1;
+1,1,4;
+4,1,1). $
+
+Each row contains six observations, so the empirical distribution is
+
+$ hat(P) = C/6. $
+
+This has a cyclic distribution where 1 most often follows 0, 2 most often follows 1, and 0 most
+often follows 2. With $d=1$ every embedding is a scalar so the logits after token $i$ are
+
+$ a_i (b_0, b_1, b_2). $
+
+Because the $b$ vector is fixed, you can only ever have a fixed relative ordering between the output
+tokens across all the curent tokens. This means if $b_0 > b_1 > b_2$ then you can only ever have
+that order, the reverse, or zero depending on $a_i$. This implies that $b_1$ could never be the
+most or least likely. Hence the clear distribution we know we want from this data cannot be
+represented with this embedding.
+
+We can compute the unrestricted model's optimal mean loss as:
+
+$ cal(L)_"best" = - [ 1/6 log(1/6) + 4/6 log(4/6) + 1/6 log(1/6)] approx 0.86756. $
+
+In code we can train an unrestricted model, the embedding model with $d=1$, and the embedding
+model with $d=2$ and compare the final losses and probability matricies.
+
+Unrestricted gives
+
+$ cal(L) = 0.86757, quad quad P = mat(0.16665, 0.66496, 0.16839;
+        0.16812, 0.16673, 0.66515;
+        0.66485, 0.16787, 0.16728). $
+
+$d=1$ gives
+
+$ cal(L) = 0.96705, quad quad P = mat(0.34093, 0.33346, 0.32561;
+        0.11740, 0.26192, 0.62068;
+        0.61134, 0.27349, 0.11517). $
+
+$d=2$ gives
+
+$ cal(L) = 0.86757 quad quad P = mat(0.16500, 0.66674, 0.16827;
+        0.16541, 0.16702, 0.66757;
+        0.66564, 0.16644, 0.16792). $
+
+Seeing that $d=2$ is sufficient to learn the unrestricted model is a more general result that you
+only need $V-1$ dimensions to represent any strictly positive conditional probability matrix. We
+set $B$ such that the first $V-1$ rows are the identity matrix on $V-1$ dimensions and the last
+row is all zero. From this you compute the current token embedding to be the log odds relative
+to the last token
+
+$ a_i = vec(log q_(i,0)/q_(i,V-1), dots.v,log q_(i,V-2)/q_(i,V-1)). $
+
+Once you run this through the softmax you will get the distribution $(q_(i,0), dots, q_(i,V-1))$ for
+each row $i$. This works because of the row shift invariance of the softmax.
+
+
+== Non-uniqueness
+
+Suppose $S in RR^(d times d)$ is invertible and we transform $A$ to
+
+$ A^prime = A S. $
+
+We want to find some transformation of $B$ such that the logits remain unchanged.
+
+$ A^prime B^(prime T) &= A S B^(prime T) \
+&= A S S^(-1) B^T \
+&= A B^T.
+$
+
+This implies $B^(prime T) = S^(-1) B^T$ or in other words $B^prime = B S^(-T)$.
+
+Therefore different embedding coordinates can produce exactly the same logits and
+predictions.
+
+If we take the simple case of $S= c I$ for $c > 0$, then
+
+$ A^prime = c A, quad quad B^prime = 1/c B. $
+
+The predictions are identical under this transformation, and we can compute the $L 2$ penalty
+
+$ R(A^prime,B^prime) &= norm(A^prime)^2_F + norm(B^prime)^2_F \
+&= c^2 norm(A)^2_F + (1/c)^2 norm(B)^2_F.
+$
+
+Differentiating with respect to $c$ we see that
+
+$ 2 c norm(A)^2_F - 2 c^(-3) norm(B)^2_F &= 0 \
+arrow.r.double c^4 norm(A)^2_F &= norm(B)^2_F \
+arrow.r.double c  = root(4, norm(B)^2_F / norm(A)^2_F).
+$
+
+Or in other words
+
+$ c^2 norm(A)^2_F = c^(-2) norm(B)^2_F $
+
+which implies the optimal $c$ happens when $norm(A^prime)_F = norm(B^prime)_F$. Hence, the $L 2$
+regularization factors balanced factor norms.
+
+If $S$ is orthogonal, $S^T S = I$, then norms are the same under scaling and therefore the
+penalty does not prefer balanced factors:
+
+$ A^prime = A S arrow.r.double norm(A S)_F = norm(A)_F $
+
+and
+
+$ B^prime = B S arrow.r.double norm(B S)_F = norm(B)_F. $
+
+This comes from
+
+$ norm(A S)^2_F &= tr(S^T A^T A S) && \
+&= tr(S S^T A^T A) && quad ("cyclicity of trace") \
+&= tr(A^T A) && quad (S S^T = I) \
+&= norm(A)^2_F. &&
+$
+
+Hence, using a rotation or reflection matrix for both embeddings preserves both predictions
+and L2 penalty.
+
+== Generalization
+
+We are going to take a corpus of text and see how an unrestricted model compares to the embedding
+model at predicting held-out data.
+
+I wrote some english text to use as a corpus. I selected the first two-thirds to be the training
+data and then used the last one-third as validation data. There is nothing special about the text,
+I just wrote sentences without punctuation or capitalization to make it easier to transform
+into bigrams.
+
+The loss floor for unrestricted training we can compute directly from the empirical
+conditional frequencies:
+
+$ cal(L)_star &= -1/N sum_(i,j: C_(i j) > 0) C_(i j) log C_(i j)/n_i \
+&= 1/N (sum_(i j) C_(i j) log (n_i) - sum_(i j) C_(i j) log C_(i j)) \
+&= 1/N (sum_i n_i log n_i - sum_(i j) C_(i j) log C_(i j)),
+$
+
+where we define the row sums
+
+$ n &= C bold(1)_V. $
+
+Computing this in PyTorch we get $cal(L)_star = 1.97777$.
+
+We are going to compare an unrestricted model on training loss and held out validation loss
+compared to embeddings with different dimensions.
+
+Results
+
+#table(
+  columns: (auto, auto, auto),
+  align: horizon,
+  table.header(
+    [*Model*], [*Training loss*], [*Validation loss*],
+  ),
+  [Unrestricted],
+[1.9818562914568079],
+[3.142528681446475],
+  $d = 2$,
+[2.579192827591428],
+[2.955687461853027],
+  $d = 4$,
+[2.2208040540986134],
+[4.827581300351033],
+  $d = 6$,
+[2.030000787219616],
+[3.341524378217644],
+  $d = 8$,
+[1.9790731489579212],
+[3.9563892893051684],
+)
+
+Tweaking how training is done, i.e. different stopping conditions and learning rates, can cause some
+variation in these values but there are some clear observations that persist. It is possible
+for an embedding to beat the unrestricted model on the validation set as it can generalize
+better due to not being able to overfit the training data as well. Moreover, for a fixed model,
+tweaking the training to reduce training loss typically causes validation loss to increase.
+This is most likely due to transitions that exist in the validation set that are not observed
+in the training set. When you have these, improving training loss usually drives those
+probabilities, $P_(i j)$ towards zero which causes the validation loss to increase
+proporitional to $-log(P_(i j))$.
+
+Increasing embedding dimension can improve training fit but does not always reliably improve
+validation performance. For example, $d=8$ has is the closest here to the optimal loss floor, but
+it performs worse than most of the others in the held out data. That said, we do see a monotonic
+improvement in training loss as $d$ increases. We also see that the smallest embedding dimension has
+the best validation loss despite having the worst training loss.
+
+Hence, strictly using training loss might not be the best predictor of generalized
+performance. An alternative scheme would be to use validation loss while training to guide
+stopping conditions. This means evaluate the validation loss periodically and save the
+parameterization that yields the current best minimium on the validation set. At the end of
+training you could then return that best saved checkpoint even if later steps had a lower training
+loss. You would be using validation data only to select how long to train, it would not be used
+for the gradients. If one did this, it would be best to have yet another validation set to
+evaluate performance which is totally independent of the entire process.
+
+As we have seen before, it is also possible to use Dirichlet priors to smooth the distributions to discourage collapsing
+towards zero for unobserved transitions in the training data.
