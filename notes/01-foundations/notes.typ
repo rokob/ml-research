@@ -15,7 +15,9 @@
 
 #include "part1.typ"
 #include "part2.typ"
+#include "part3.typ"
 
+#pagebreak()
 = Appendix
 
 #include "vectorcalc.typ"
