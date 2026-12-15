@@ -14,6 +14,12 @@ Assume graduate-level mathematical maturity, including probability, statistics, 
 - Assess understanding using the section completion criteria. If knowledge is already demonstrated, skip redundant work; assign focused remediation for genuine gaps. Record useful deferred questions without making tangents mandatory.
 - Maintain the curriculum and progress record; prepare the next section based on demonstrated understanding. No deadlines or duration estimates.
 
+## Exposition and review standard
+
+Write the material as a coherent mathematical chapter, not a list of technical terms. Introduce each new term with a definition before using it. Assume the mathematical prerequisites above, but do not assume familiarity with ML-specific terminology. Establish the problem, notation and assumptions before a derivation; explain what each step accomplishes. For new algorithms, give a fully worked example with inputs, intermediate states, output and an independent check. Prefer one connected example over several disconnected fragments. Include the detail needed to follow the argument; remove summaries that merely restate terminology. Exercises should follow from the material and should not require unexplained concepts (unless explicitly identified as an investigation with a reference).
+
+Before opening a curriculum PR, reread the entire chapter in order, checking definitions, mathematical notation, dimensions, numerical examples, exercise prerequisites and Markdown math. Use GitHub-supported explicit inline math delimiters (dollar signs surrounding backticked TeX) and fenced math blocks for display equations. Render-check formulas with a compatible renderer when available; report honestly if GitHub's actual rendering could not be verified. Do not mark a draft as reviewed based on delimiter checks alone.
+
 ## Section documents
 
 - material.md: exposition, notation, examples and objectives.
