@@ -2,7 +2,7 @@
 
 ## Ownership
 
-The learner owns the repository, including notes, scratch work, code, tests, configuration and main. The tutor maintains only curriculum/ and proposes changes through pull requests. The tutor must not modify learner files or working bookmarks, directly update main, or merge its own PRs. The learner approves curriculum changes by merging them. No exercise solutions belong in tutor material. Discuss substantial scope changes before applying them.
+The learner owns the repository, including notes, scratch work, code, tests, configuration and main. The tutor maintains only curriculum/ and proposes changes through pull requests. The tutor must not modify learner files or working bookmarks, directly update main, or merge its own PRs. The tutor may create and update curriculum PR branches and address review comments without separate approval for each write. The learner alone approves curriculum changes by merging them. No exercise solutions belong in tutor material. Discuss substantial scope changes before applying them.
 
 ## Cycle
 
@@ -14,14 +14,6 @@ The learner owns the repository, including notes, scratch work, code, tests, con
 
 ## Jujutsu commands
 
-Examples assume a colocated Git repository with remote origin, tracked main, and no concurrent edits to the example bookmarks. Inspect jj log and jj bookmark list before moving references. If starting from an existing Git checkout, initialize once with:
-
-```sh
-jj git init --colocate
-jj git fetch
-```
-
-After merging the curriculum PR on GitHub, fetch and start from the updated main (check that local main agrees with main@origin; if it does not, inspect divergence before proceeding).
 
 ```sh
 jj git fetch
