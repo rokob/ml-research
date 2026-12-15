@@ -6,14 +6,14 @@ Use your own notes and code. Keep derivations independent; use framework results
 
 Read subsections 1–4 of material.md.
 
-Let $`x\in\mathbb R^3`$, $`M\in\mathbb R^{2\times3}`$, $`b\in\mathbb R^2`$, $`u=Mx+b`$, $`h=\tanh(u)`$ (applied elementwise). Treat $`M`$ and $`b`$ as fixed. Define
+Let $`x\in\mathbb{R}^3`$, $`M\in\mathbb{R}^{2\times3}`$, $`b\in\mathbb{R}^2`$, $`u=Mx+b`$, $`h=\tanh(u)`$ (applied elementwise). Treat $`M`$ and $`b`$ as fixed. Define
 
-$
+```math
 f(x)=\begin{pmatrix}h_1h_2\\h_1+h_2^2\end{pmatrix}.
-$
+```
 
 1. Derive the JVP of $`f`$ in an arbitrary direction $`v`$ by propagating tangents through the primitives.
-2. Derive the pullback for arbitrary output cotangent $`w\in\mathbb R^2`$ by reverse propagation. Identify each accumulated contribution to $`h`$.
+2. Derive the pullback for arbitrary output cotangent $`w\in\mathbb{R}^2`$ by reverse propagation. Identify each accumulated contribution to $`h`$.
 3. Check the adjoint identity algebraically and numerically. Compare with PyTorch JVP/VJP without using a full Jacobian in your implementation. Use fixed inputs in float64; choose values that produce nonzero, distinct components of the intermediate derivatives.
 4. Explain when explicitly forming the Jacobian would be reasonable and when it would be wasteful. Compare the number of sweeps for a scalar loss of one million parameters and a scalar input producing one million outputs; distinguish sweeps from total runtime and memory.
 
@@ -59,15 +59,15 @@ Implement a minimal tensor descriptor or index-to-offset helper, with tests agai
 
 Read subsection 7.
 
-For $`X\in\mathbb R^{N\times d}`$, $`W\in\mathbb R^{d\times h}`$ and $`b\in\mathbb R^h`$, define
+For $`X\in\mathbb{R}^{N\times d}`$, $`W\in\mathbb{R}^{d\times h}`$ and $`b\in\mathbb{R}^h`$, define
 
 ```math
-Z=XW+\mathbf1_N b^T,\qquad H=\tanh Z.
+Z=XW+\mathbf{1}_N b^T,\qquad H=\tanh Z.
 ```
 
 Let $`U\in\mathbb{R}^{N\times h}`$ be an arbitrary cotangent for $`H`$; equivalently, differentiate the scalar $`L=\operatorname{tr}(U^TH)`$ with $`U`$ fixed. The tanh is applied elementwise. Derive the VJP with respect to $`X,W,b`$ using matrix differentials and adjoints, including the broadcast reduction. Implement the rule using basic tensor operations and compare against PyTorch for several non-square shapes, including $`N=1`$. Do not use autograd to calculate your own rule.
 
-Next, consider an embedding table $`E\in\mathbb R^{V\times d}`$ and an index vector $`I=(2,0,2,1)`$ with repeats (zero-based indices, $`V\geq 4`$). Derive and implement the pullback for the gather $`Y=E[I]`$. Check repeated-index accumulation and untouched rows against PyTorch.
+Next, consider an embedding table $`E\in\mathbb{R}^{V\times d}`$ and an index vector $`I=(2,0,2,1)`$ with repeats (zero-based indices, $`V\geq 4`$). Derive and implement the pullback for the gather $`Y=E[I]`$. Check repeated-index accumulation and untouched rows against PyTorch.
 
 For one of these two operations, check the adjoint identity with independently implemented JVP and VJP, and also perform a directional finite-difference test of a scalar contraction of the output.
 
@@ -75,7 +75,7 @@ For one of these two operations, check the adjoint identity with independently i
 
 Read subsection 8.
 
-1. Implement stable log-sum-exp and log-softmax for finite, nonempty rows; test large positive and negative logits against PyTorch. Demonstrate failure of a naive exp/sum/log computation on at least one example. Verify shift invariance of log-softmax up to floating-point rounding error and use the existing derivative from the vector calculus appendix as a check rather than deriving it again.
+1. Implement stable log-sum-exp and log-softmax for finite, nonempty rows; test large positive and negative logits against PyTorch. Demonstrate failure of a naive exp/sum/log computation on at least one example. Verify shift invariance of log-softmax up to floating-point rounding error and use the existing derivative from the vector calculus appendix to check the backward rule against PyTorch rather than deriving it again.
 2. Run a small PyTorch experiment showing leaf gradient accumulation across two fresh forward passes, clearing gradients, and the difference between detach and clone for storage and differentiation. Explain results. Use safe examples without silently mutating values needed by backward.
 3. Relate your scalar engine's semantics to PyTorch. Identify what must change to support tensor-level operations instead of one node per scalar.
 
